@@ -1,0 +1,15 @@
+# Read about fixtures at https://api.rubyonrails.org/classes/ActiveRecord/FixtureSet.html
+
+one:
+  league: one
+  fantasy_team: one
+  player: one
+  added_by: one
+  slot: 0
+
+two:
+  league: one
+  fantasy_team: three
+  player: three
+  added_by: two
+  slot: 2

@@ -1,0 +1,11 @@
+# Read about fixtures at https://api.rubyonrails.org/classes/ActiveRecord/FixtureSet.html
+
+one:
+  email: commissioner@example.com
+  name: Commissioner One
+  encrypted_password: <%= Devise::Encryptor.digest(User, "password123") %>
+
+two:
+  email: member@example.com
+  name: Member Two
+  encrypted_password: <%= Devise::Encryptor.digest(User, "password123") %>

@@ -1,0 +1,288 @@
+<% content_for :title, "Create League" %>
+
+<header class="page-header">
+  <div>
+    <h1>New Fantasy League</h1>
+    <p class="meta">Choose standard or guillotine mode, then set scoring and automation.</p>
+  </div>
+  <%= link_to "Back", leagues_path, class: "button secondary" %>
+</header>
+
+<section class="card hero-card mb-5">
+  <p class="section-kicker">Commissioner Setup</p>
+  <h2 class="mt-1">Launch your league with defaults that are easy to tune later</h2>
+  <p class="meta mt-2">Everything on this page can be edited after the league is created.</p>
+</section>
+
+<section class="card">
+  <% if @league.errors.any? %>
+    <div class="flash alert">
+      <%= @league.errors.full_messages.to_sentence %>
+    </div>
+  <% end %>
+
+  <%= form_with model: @league, class: "stack-form form-shell" do |form| %>
+    <p class="form-description">Complete the sections in order. You can adjust everything later from the league dashboard.</p>
+    <div class="form-section">
+      <div>
+        <p class="section-kicker">League Basics</p>
+        <h3>Core settings</h3>
+        <p class="form-description">Pick your competition format and baseline draft structure.</p>
+      </div>
+      <div class="stack-form form-grid">
+        <label class="field-label">
+          League name
+          <%= form.text_field :name, required: true, placeholder: "Sunday Eliminator" %>
+        </label>
+
+        <label class="field-label">
+          Competition phase
+          <%= form.select :competition_phase, League.competition_phases.keys.map { |key| [key.humanize, key] } %>
+        </label>
+
+        <label class="field-label">
+          League mode
+          <%= form.select :elimination_mode, League.elimination_modes.keys.map { |key| [key.humanize, key] } %>
+          <span class="field-hint">Use Standard for regular fantasy. Use Guillotine to eliminate low scorers each period.</span>
+        </label>
+
+        <label class="field-label">
+          Draft type
+          <%= form.select :draft_type, [["Snake", "snake"], ["Auction", "auction"], ["Linear", "linear"]] %>
+        </label>
+
+        <label class="field-label">
+          Draft rounds
+          <%= form.number_field :draft_rounds, min: League::DRAFT_ROUNDS_RANGE.begin, max: League::DRAFT_ROUNDS_RANGE.end, step: 1 %>
+        </label>
+
+        <label class="field-label">
+          Teams eliminated per period
+          <%= form.number_field :eliminate_per_period, min: 1, step: 1 %>
+          <span class="field-hint">Used by Guillotine mode.</span>
+        </label>
+
+        <label class="field-label">
+          Tie breaker
+          <%= form.select :tiebreaker, League::TIEBREAKERS.map { |value| [value.humanize, value] } %>
+        </label>
+      </div>
+    </div>
+
+    <div class="form-section">
+      <div>
+        <p class="section-kicker">Lineup Control</p>
+        <h3>Lock strategy</h3>
+        <p class="form-description">Choose when roster moves stop during each period.</p>
+      </div>
+      <div class="stack-form form-grid">
+        <label class="field-label">
+          Lineup lock
+          <%= form.select :lineup_lock, League::LINEUP_LOCKS.map { |value| [value.humanize, value] } %>
+        </label>
+
+        <label class="field-label">
+          Round lock time
+          <%= form.datetime_field :period_lock_at %>
+          <span class="field-hint">Used when lock mode is full round lock.</span>
+        </label>
+      </div>
+    </div>
+
+    <div class="form-section">
+      <div>
+        <p class="section-kicker">Draft Room</p>
+        <h3>Draft configuration</h3>
+        <p class="form-description">Set pace and economics for snake, linear, or auction drafts.</p>
+      </div>
+      <div class="stack-form form-grid">
+        <label class="field-label">
+          Pick timer (seconds)
+          <%= form.number_field :draft_pick_seconds, min: League::DRAFT_PICK_SECONDS_RANGE.begin, max: League::DRAFT_PICK_SECONDS_RANGE.end, step: 1 %>
+          <span class="field-hint">Used for snake/linear picks and nomination clocks.</span>
+        </label>
+
+        <label class="field-label">
+          Auction budget
+          <%= form.number_field :auction_budget, min: League::AUCTION_BUDGET_RANGE.begin, max: League::AUCTION_BUDGET_RANGE.end, step: 1 %>
+          <span class="field-hint">Used in auction drafts.</span>
+        </label>
+
+        <label class="field-label">
+          <span class="toggle-row">
+            <%= form.check_box :draft_randomize_order %>
+            Randomize draft order
+          </span>
+        </label>
+
+        <label class="field-label">
+          <span class="toggle-row">
+            <%= form.check_box :draft_third_round_reversal %>
+            Use third-round reversal (3RR)
+          </span>
+          <span class="field-hint">Available for snake drafts.</span>
+        </label>
+      </div>
+    </div>
+
+    <div class="form-section">
+      <div>
+        <p class="section-kicker">Scoring Rules</p>
+        <h3>Fantasy point formula</h3>
+        <p class="form-description">These values define points per stat event.</p>
+      </div>
+      <div class="stack-form form-grid">
+        <label class="field-label">
+          Passing yards per point
+          <%= form.number_field :passing_yards_per_point, step: 0.001, min: 0.001 %>
+        </label>
+        <label class="field-label">
+          Passing TD points
+          <%= form.number_field :passing_td_points, step: 0.01 %>
+        </label>
+        <label class="field-label">
+          Interception points
+          <%= form.number_field :interception_points, step: 0.01 %>
+        </label>
+        <label class="field-label">
+          Rushing yards per point
+          <%= form.number_field :rushing_yards_per_point, step: 0.001, min: 0.001 %>
+        </label>
+        <label class="field-label">
+          Rushing TD points
+          <%= form.number_field :rushing_td_points, step: 0.01 %>
+        </label>
+        <label class="field-label">
+          Reception points (PPR)
+          <%= form.number_field :reception_points, step: 0.01 %>
+        </label>
+        <label class="field-label">
+          Receiving yards per point
+          <%= form.number_field :receiving_yards_per_point, step: 0.001, min: 0.001 %>
+        </label>
+        <label class="field-label">
+          Receiving TD points
+          <%= form.number_field :receiving_td_points, step: 0.01 %>
+        </label>
+        <label class="field-label">
+          Fumble lost points
+          <%= form.number_field :fumble_lost_points, step: 0.01 %>
+        </label>
+      </div>
+    </div>
+
+    <div class="form-section">
+      <div>
+        <p class="section-kicker">Waivers</p>
+        <h3>Claim processing rules</h3>
+        <p class="form-description">Configure claim mode and optional auto-processing schedule.</p>
+      </div>
+      <div class="stack-form form-grid">
+        <label class="field-label">
+          <span class="toggle-row">
+            <%= form.check_box :waiver_on_elimination %>
+            Release eliminated rosters to waivers
+          </span>
+        </label>
+
+        <label class="field-label">
+          Waiver claim mode
+          <%= form.select :waiver_claim_mode, [["Priority", "priority"], ["FAAB", "faab"]] %>
+        </label>
+
+        <label class="field-label">
+          Waiver window (hours)
+          <%= form.number_field :waiver_window_hours, min: 1, max: 168, step: 1 %>
+        </label>
+
+        <label class="field-label">
+          <span class="toggle-row">
+            <%= form.check_box :auto_process_waivers %>
+            Auto-process waivers on schedule
+          </span>
+        </label>
+
+        <label class="field-label">
+          Auto-process day
+          <%= form.select :waiver_auto_process_day_of_week, Date::DAYNAMES.each_with_index.map { |day, index| [day, index] } %>
+        </label>
+
+        <label class="field-label">
+          Auto-process hour (24h)
+          <%= form.number_field :waiver_auto_process_hour, min: League::WAIVER_AUTO_PROCESS_HOUR_RANGE.begin, max: League::WAIVER_AUTO_PROCESS_HOUR_RANGE.end, step: 1 %>
+        </label>
+
+        <label class="field-label">
+          Auto-process minute
+          <%= form.number_field :waiver_auto_process_minute, min: League::WAIVER_AUTO_PROCESS_MINUTE_RANGE.begin, max: League::WAIVER_AUTO_PROCESS_MINUTE_RANGE.end, step: 1 %>
+        </label>
+
+        <label class="field-label">
+          Auto-process time zone
+          <%= form.select :waiver_auto_process_time_zone, @league.waiver_auto_process_time_zone_options %>
+        </label>
+      </div>
+    </div>
+
+    <div class="form-section">
+      <div>
+        <p class="section-kicker">Period Automation</p>
+        <h3>Weekly finalization schedule</h3>
+        <p class="form-description">Optional weekly workflow: sync, auto-score, lock, then advance.</p>
+      </div>
+      <div class="stack-form form-grid">
+        <label class="field-label">
+          <span class="toggle-row">
+            <%= form.check_box :auto_finalize_period %>
+            Enable automatic period finalization
+          </span>
+        </label>
+
+        <label class="field-label">
+          <span class="toggle-row">
+            <%= form.check_box :period_auto_finalize_with_nfl_sync %>
+            Sync NFL data before finalizing
+          </span>
+        </label>
+
+        <label class="field-label">
+          <span class="toggle-row">
+            <%= form.check_box :period_auto_finalize_with_auto_score %>
+            Auto-calculate scores before lock
+          </span>
+        </label>
+
+        <label class="field-label">
+          Sync provider
+          <%= form.select :period_auto_finalize_sync_provider_key, [["File (local JSON)", "file"], ["HTTP JSON endpoint", "http_json"]] %>
+        </label>
+
+        <label class="field-label">
+          Finalize day
+          <%= form.select :period_auto_finalize_day_of_week, Date::DAYNAMES.each_with_index.map { |day, index| [day, index] } %>
+        </label>
+
+        <label class="field-label">
+          Finalize hour (24h)
+          <%= form.number_field :period_auto_finalize_hour, min: League::PERIOD_AUTO_FINALIZE_HOUR_RANGE.begin, max: League::PERIOD_AUTO_FINALIZE_HOUR_RANGE.end, step: 1 %>
+        </label>
+
+        <label class="field-label">
+          Finalize minute
+          <%= form.number_field :period_auto_finalize_minute, min: League::PERIOD_AUTO_FINALIZE_MINUTE_RANGE.begin, max: League::PERIOD_AUTO_FINALIZE_MINUTE_RANGE.end, step: 1 %>
+        </label>
+
+        <label class="field-label">
+          Finalize time zone
+          <%= form.select :period_auto_finalize_time_zone, @league.waiver_auto_process_time_zone_options %>
+        </label>
+      </div>
+    </div>
+
+    <div class="form-section">
+      <div class="form-actions">
+        <%= form.submit "Create League", class: "button primary" %>
+      </div>
+    </div>
+  <% end %>
+</section>

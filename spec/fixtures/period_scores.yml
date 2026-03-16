@@ -1,0 +1,22 @@
+# Read about fixtures at https://api.rubyonrails.org/classes/ActiveRecord/FixtureSet.html
+
+one:
+  league: one
+  fantasy_team: one
+  period_label: Week 1
+  points: 101.25
+  bench_points: 55.5
+
+two:
+  league: two
+  fantasy_team: two
+  period_label: Wild Card
+  points: 89.75
+  bench_points: 43.0
+
+three:
+  league: one
+  fantasy_team: three
+  period_label: Week 1
+  points: 78.5
+  bench_points: 30.0

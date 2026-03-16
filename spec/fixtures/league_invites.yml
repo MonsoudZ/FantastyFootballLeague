@@ -1,0 +1,19 @@
+# Read about fixtures at https://api.rubyonrails.org/classes/ActiveRecord/FixtureSet.html
+
+pending_for_member:
+  league: one
+  inviter: one
+  email: member@example.com
+  token: invite-member-one
+  status: 0
+  expires_at: <%= 3.days.from_now %>
+
+accepted_invite:
+  league: two
+  inviter: two
+  accepted_by: one
+  email: commissioner@example.com
+  token: invite-accepted-two
+  status: 1
+  accepted_at: <%= 1.day.ago %>
+  expires_at: <%= 6.days.from_now %>

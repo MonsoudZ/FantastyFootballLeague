@@ -1,0 +1,19 @@
+# Read about fixtures at https://api.rubyonrails.org/classes/ActiveRecord/FixtureSet.html
+
+one:
+  full_name: Patrick Mahomes
+  nfl_team: KC
+  position: QB
+  active: true
+
+two:
+  full_name: Christian McCaffrey
+  nfl_team: SF
+  position: RB
+  active: true
+
+three:
+  full_name: Justin Jefferson
+  nfl_team: MIN
+  position: WR
+  active: true

@@ -1,0 +1,39 @@
+# Ruby / Bundler
+/.bundle
+/vendor/bundle
+
+# Environment files
+.env
+.env.*
+
+# Logs and temp files
+/log/*
+/tmp/*
+!/log/.keep
+!/tmp/.keep
+!/tmp/pids/
+/tmp/pids/*
+!/tmp/pids/.keep
+
+# Storage
+/storage/*
+!/storage/.keep
+/tmp/storage/*
+!/tmp/storage/.keep
+
+# PID files
+*.pid
+
+# System files
+.DS_Store
+.byebug_history
+
+# Node / frontend
+/node_modules
+/yarn-error.log
+
+# Test artifacts
+/coverage
+
+# Compiled assets
+/public/assets

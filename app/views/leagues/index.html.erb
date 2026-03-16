@@ -1,0 +1,48 @@
+<% content_for :title, "Fantasy Leagues" %>
+
+<header class="page-header">
+  <div>
+    <h1>Fantasy Football Leagues</h1>
+    <p class="meta">Run standard or guillotine formats with live scoring, waivers, and automation.</p>
+  </div>
+  <%= link_to "Create League", new_league_path, class: "button primary" %>
+</header>
+
+<section class="card hero-card mb-5">
+  <p class="section-kicker">League Command Center</p>
+  <h2 class="mt-1">Build and run fantasy leagues your way</h2>
+  <p class="meta mt-2">Configure standard or guillotine settings, automate lock windows, and manage your season from one place.</p>
+</section>
+
+<% if @leagues.any? %>
+  <section class="card-grid">
+    <% @leagues.each do |league| %>
+      <article class="card">
+        <h2><%= league.name %></h2>
+        <p class="meta mt-1">Current period: <strong><%= league.current_period_label %></strong></p>
+        <div class="metric-grid mt-3">
+          <p class="meta">Phase: <%= league.competition_phase.humanize %></p>
+          <p class="meta">Mode: <%= league.elimination_mode.humanize %></p>
+          <p class="meta">Draft: <%= league.draft_type.humanize %></p>
+          <p class="meta">Active teams: <%= league.active_teams.count %></p>
+          <% if league.elimination_mode_guillotine? %>
+            <p class="meta">Eliminations: <%= league.elimination_events.count %></p>
+          <% else %>
+            <p class="meta">Total teams: <%= league.fantasy_teams.count %></p>
+          <% end %>
+        </div>
+        <div class="mt-4">
+          <%= link_to "Open League", league_path(league), class: "button secondary" %>
+        </div>
+      </article>
+    <% end %>
+  </section>
+<% else %>
+  <section class="card hero-card">
+    <h2>No leagues yet</h2>
+    <p class="meta mt-2">Create your first league to start your fantasy setup.</p>
+    <div class="mt-4">
+      <%= link_to "Create Your First League", new_league_path, class: "button primary" %>
+    </div>
+  </section>
+<% end %>

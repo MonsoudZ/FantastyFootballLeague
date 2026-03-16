@@ -1,0 +1,31 @@
+<% content_for :title, "League Invite" %>
+
+<section class="card hero-card">
+  <h1>League Invite</h1>
+  <div class="metric-grid mt-3">
+    <p class="meta">League: <strong><%= @league_invite.league.name %></strong></p>
+    <p class="meta">Invited email: <%= @league_invite.email %></p>
+    <p class="meta">Status: <%= @league_invite.status.humanize %></p>
+    <p class="meta">Expires: <%= @league_invite.expires_at.strftime("%b %-d, %Y %l:%M %p") %></p>
+  </div>
+
+  <% if @league_invite.acceptable? %>
+    <% if user_signed_in? %>
+      <% if policy(@league_invite).accept? %>
+        <div class="mt-4">
+          <%= button_to "Accept Invite", accept_league_invite_path(@league_invite), method: :post, class: "button primary" %>
+        </div>
+      <% else %>
+        <p class="flash alert">You are signed in as <%= current_user.email %>, but this invite is for <%= @league_invite.email %>.</p>
+      <% end %>
+    <% else %>
+      <p class="meta">Sign in with <strong><%= @league_invite.email %></strong> to accept this invite.</p>
+      <div class="mt-4 inline-flex gap-2">
+        <%= link_to "Sign in", new_user_session_path, class: "button primary" %>
+        <%= link_to "Sign up", new_user_registration_path, class: "button secondary" %>
+      </div>
+    <% end %>
+  <% else %>
+    <p class="flash alert">This invite is no longer active.</p>
+  <% end %>
+</section>

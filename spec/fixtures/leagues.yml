@@ -1,0 +1,27 @@
+# Read about fixtures at https://api.rubyonrails.org/classes/ActiveRecord/FixtureSet.html
+
+one:
+  name: Weekend Warriors
+  competition_phase: 0
+  elimination_mode: 0
+  eliminate_per_period: 1
+  elimination_metric: round_points
+  tiebreaker: bench_points
+  waiver_on_elimination: true
+  waiver_claim_mode: 0
+  waiver_window_hours: 24
+  lineup_lock: per_game_kickoff
+  current_period_label: Week 1
+
+two:
+  name: Playoff Cutline
+  competition_phase: 1
+  elimination_mode: 0
+  eliminate_per_period: 1
+  elimination_metric: round_points
+  tiebreaker: alphabetical_team_name
+  waiver_on_elimination: true
+  waiver_claim_mode: 1
+  waiver_window_hours: 48
+  lineup_lock: full_round_lock
+  current_period_label: Wild Card

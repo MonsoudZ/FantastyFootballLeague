@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <title><%= content_for(:title) || "Fantasy Football League" %></title>
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="application-name" content="Fantasy Football League">
+    <meta name="mobile-web-app-capable" content="yes">
+    <%= csrf_meta_tags %>
+    <%= csp_meta_tag %>
+
+    <%= yield :head %>
+
+    <%# Enable PWA manifest for installable apps (make sure to enable in config/routes.rb too!) %>
+    <%#= tag.link rel: "manifest", href: pwa_manifest_path(format: :json) %>
+
+    <link rel="icon" href="/icon.png" type="image/png">
+    <link rel="icon" href="/icon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/icon.png">
+
+    <%= stylesheet_link_tag "tailwind", "data-turbo-track": "reload" %>
+    <%= javascript_importmap_tags %>
+  </head>
+
+  <body>
+    <div aria-hidden="true" class="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
+      <div class="absolute -left-20 top-16 h-64 w-64 rounded-full bg-sky-300/30 blur-3xl"></div>
+      <div class="absolute bottom-0 right-0 h-72 w-72 translate-x-16 translate-y-16 rounded-full bg-emerald-300/25 blur-3xl"></div>
+    </div>
+
+    <main class="page-shell space-y-6">
+      <header class="session-bar">
+        <div>
+          <div>
+            <p class="section-kicker">Fantasy Football League</p>
+            <p class="meta">Guillotine + NFL playoffs platform</p>
+          </div>
+          <%= link_to "Leagues", leagues_path, class: "button secondary" if user_signed_in? %>
+        </div>
+        <div>
+          <% if user_signed_in? %>
+            <span class="meta">Signed in as <strong><%= current_user.email %></strong></span>
+            <%= link_to "Edit Profile", edit_user_registration_path, class: "button secondary" %>
+            <%= link_to "Sign out", destroy_user_session_path, data: { turbo_method: :delete }, class: "button secondary" %>
+          <% else %>
+            <%= link_to "Sign in", new_user_session_path, class: "button secondary" %>
+            <%= link_to "Sign up", new_user_registration_path, class: "button primary" %>
+          <% end %>
+        </div>
+      </header>
+
+      <% flash.each do |type, message| %>
+        <p class="flash <%= type %>"><%= message %></p>
+      <% end %>
+      <%= yield %>
+    </main>
+  </body>
+</html>

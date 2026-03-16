@@ -1,0 +1,1228 @@
+<% content_for :title, @league.name %>
+<% guillotine_mode = @league.elimination_mode_guillotine? %>
+<% period_action_label = guillotine_mode ? "Run Guillotine Elimination" : "Advance to Next Period" %>
+<% period_action_confirm = guillotine_mode ? "This will eliminate the lowest-scoring team(s). Continue?" : "Advance this league to the next period?" %>
+<% draft_countdown_deadline = if @draft&.status_active?
+  @draft.pick_based_draft? ? @draft.active_pick_deadline_at : @draft.active_nomination_deadline_at
+end %>
+<%= turbo_stream_from [ @league, :draft_room ] %>
+
+<header class="page-header">
+  <div>
+    <h1><%= @league.name %></h1>
+    <p class="meta">Commissioner dashboard for scoring, locks, automation, rosters, and elimination flow.</p>
+  </div>
+  <%= link_to "All Leagues", leagues_path, class: "button secondary" %>
+</header>
+
+<section class="card hero-card mb-5">
+  <p class="section-kicker">Live League Snapshot</p>
+  <div class="stats-grid mt-3">
+    <article class="stat-tile">
+      <p class="stat-label">Competition Phase</p>
+      <p class="stat-value"><%= @league.competition_phase.humanize %></p>
+    </article>
+    <article class="stat-tile">
+      <p class="stat-label">League Mode</p>
+      <p class="stat-value"><%= @league.elimination_mode.humanize %></p>
+    </article>
+    <article class="stat-tile">
+      <p class="stat-label">Current Period</p>
+      <p class="stat-value"><%= @league.current_period_label %></p>
+    </article>
+    <article class="stat-tile">
+      <p class="stat-label">Draft Type</p>
+      <p class="stat-value"><%= @league.draft_type.humanize %></p>
+    </article>
+    <article class="stat-tile">
+      <p class="stat-label">Active Teams</p>
+      <p class="stat-value"><%= @active_teams.count %></p>
+    </article>
+    <article class="stat-tile">
+      <% if guillotine_mode %>
+        <p class="stat-label">Eliminations Logged</p>
+        <p class="stat-value"><%= @elimination_events.count %></p>
+      <% else %>
+        <p class="stat-label">Total Teams</p>
+        <p class="stat-value"><%= @teams.count %></p>
+      <% end %>
+    </article>
+  </div>
+</section>
+
+<section class="card">
+  <p class="section-kicker">League Settings</p>
+  <div class="metric-grid mt-3">
+    <p class="meta">Eliminate per period: <strong><%= @league.eliminate_per_period %></strong></p>
+    <p class="meta">Tiebreaker: <strong><%= @league.tiebreaker.humanize %></strong></p>
+    <p class="meta">Waivers on elimination: <strong><%= @league.waiver_on_elimination ? "Enabled" : "Disabled" %></strong></p>
+    <p class="meta">Waiver claim mode: <strong><%= @league.waiver_claim_mode_faab? ? "FAAB" : "Priority" %></strong></p>
+    <p class="meta">Waiver window: <strong><%= @league.waiver_window_hours %> hours</strong></p>
+    <p class="meta">Draft type: <strong><%= @league.draft_type.humanize %></strong></p>
+    <p class="meta">Draft rounds: <strong><%= @league.draft_rounds %></strong></p>
+    <p class="meta">Pick timer: <strong><%= @league.draft_pick_seconds %> seconds</strong></p>
+    <p class="meta">Auction budget: <strong>$<%= @league.auction_budget %></strong></p>
+    <p class="meta">Randomize order: <strong><%= @league.draft_randomize_order ? "Yes" : "No" %></strong></p>
+    <p class="meta">Third-round reversal: <strong><%= @league.draft_third_round_reversal ? "Enabled" : "Disabled" %></strong></p>
+    <p class="meta">Lineup lock: <strong><%= @league.lineup_lock.humanize %></strong></p>
+    <p class="meta">Round lock time: <strong><%= @league.period_lock_at.present? ? @league.period_lock_at.strftime("%b %-d, %Y %l:%M %p") : "Not scheduled" %></strong></p>
+    <p class="meta">Lock status: <strong><%= @league.lineup_lock_status %></strong></p>
+  </div>
+
+  <% if @can_manage_league %>
+    <hr>
+    <h3>Update Draft Settings</h3>
+    <p class="form-description">Choose draft type and pacing. These settings apply the next time a draft starts.</p>
+    <%= form_with model: @league, url: update_draft_settings_league_path(@league), method: :patch, class: "stack-form form-grid form-shell" do |form| %>
+      <label class="field-label">
+        Draft type
+        <%= form.select :draft_type, [["Snake", "snake"], ["Auction", "auction"], ["Linear", "linear"]] %>
+      </label>
+      <label class="field-label">
+        Draft rounds
+        <%= form.number_field :draft_rounds, min: League::DRAFT_ROUNDS_RANGE.begin, max: League::DRAFT_ROUNDS_RANGE.end, step: 1 %>
+      </label>
+      <label class="field-label">
+        Pick timer (seconds)
+        <%= form.number_field :draft_pick_seconds, min: League::DRAFT_PICK_SECONDS_RANGE.begin, max: League::DRAFT_PICK_SECONDS_RANGE.end, step: 1 %>
+      </label>
+      <label class="field-label">
+        Auction budget
+        <%= form.number_field :auction_budget, min: League::AUCTION_BUDGET_RANGE.begin, max: League::AUCTION_BUDGET_RANGE.end, step: 1 %>
+      </label>
+      <label class="field-label">
+        <span class="toggle-row">
+          <%= form.check_box :draft_randomize_order %>
+          Randomize draft order
+        </span>
+      </label>
+      <label class="field-label">
+        <span class="toggle-row">
+          <%= form.check_box :draft_third_round_reversal %>
+          Enable third-round reversal (3RR)
+        </span>
+      </label>
+      <div class="form-actions">
+        <%= form.submit "Save Draft Settings", class: "button secondary" %>
+      </div>
+    <% end %>
+
+    <hr>
+    <h3>Update Lock Time</h3>
+    <p class="form-description">Use a round lock to freeze lineup changes at a fixed date and time.</p>
+    <%= form_with model: @league, url: update_lock_league_path(@league), method: :patch, class: "stack-form form-grid form-shell" do |form| %>
+      <label class="field-label">
+        Round lock time
+        <%= form.datetime_field :period_lock_at %>
+      </label>
+      <div class="form-actions">
+        <%= form.submit "Save Lock Time", class: "button secondary" %>
+        <%= link_to "Lock Now", update_lock_league_path(@league, league: { period_lock_at: Time.current.iso8601 }), data: { turbo_method: :patch, turbo_confirm: "Lock lineups immediately for this league?" }, class: "button secondary" %>
+        <%= link_to "Unlock Now", update_lock_league_path(@league, league: { period_lock_at: "" }), data: { turbo_method: :patch, turbo_confirm: "Unlock lineups now for this league?" }, class: "button secondary" %>
+      </div>
+    <% end %>
+  <% end %>
+</section>
+
+<section
+  class="card"
+  <% if draft_countdown_deadline.present? %>
+    data-controller="draft-countdown"
+    data-draft-countdown-deadline-at-value="<%= draft_countdown_deadline.iso8601 %>"
+    data-draft-countdown-refresh-url-value="<%= league_path(@league) %>"
+  <% end %>
+>
+  <p class="section-kicker">Draft Room</p>
+  <h2>Live Draft Control</h2>
+  <% if @draft.blank? %>
+    <p class="meta">No draft has been started for this league yet.</p>
+    <% if @can_manage_league %>
+      <div class="mt-3">
+        <%= button_to "Start Draft", start_league_draft_path(@league), method: :post, class: "button primary", data: { turbo_confirm: "Start a new #{ @league.draft_type.humanize } draft now?" } %>
+      </div>
+    <% end %>
+  <% else %>
+    <div class="metric-grid mt-3">
+      <p class="meta">Status: <strong><%= @draft.status.humanize %></strong></p>
+      <p class="meta">Type: <strong><%= @draft.draft_type.humanize %></strong></p>
+      <p class="meta">Rounds: <strong><%= @draft.rounds_count %></strong></p>
+      <p class="meta">Pick clock: <strong><%= @draft.pick_seconds %>s</strong></p>
+      <p class="meta">Picks made: <strong><%= @draft.draft_picks.count %> / <%= @draft.total_picks %></strong></p>
+      <% if @draft.pick_based_draft? && @draft.active_pick_deadline_at.present? %>
+        <p class="meta">Pick deadline: <strong><span data-draft-countdown-target="clock"><%= @draft.active_pick_deadline_at.strftime("%b %-d, %Y %l:%M:%S %p") %></span></strong></p>
+      <% elsif @draft.draft_type_auction? && @draft.active_nomination_deadline_at.present? %>
+        <p class="meta">Nomination deadline: <strong><span data-draft-countdown-target="clock"><%= @draft.active_nomination_deadline_at.strftime("%b %-d, %Y %l:%M:%S %p") %></span></strong></p>
+      <% end %>
+      <% if draft_countdown_deadline.present? %>
+        <p class="meta"><span data-draft-countdown-target="status"></span></p>
+      <% end %>
+      <% if @draft.completed_at.present? %>
+        <p class="meta">Completed: <strong><%= @draft.completed_at.strftime("%b %-d, %Y %l:%M %p") %></strong></p>
+      <% else %>
+        <p class="meta">Started: <strong><%= @draft.started_at&.strftime("%b %-d, %Y %l:%M %p") || "In progress" %></strong></p>
+      <% end %>
+    </div>
+
+    <% if @draft_slots.present? %>
+      <hr>
+      <h3>Draft Order</h3>
+      <div class="table-wrap mt-2">
+        <table>
+          <thead>
+            <tr>
+              <th>Slot</th>
+              <th>Team</th>
+              <% if @draft.draft_type_auction? %>
+                <th>Budget Remaining</th>
+              <% end %>
+            </tr>
+          </thead>
+          <tbody>
+            <% @draft_slots.each do |slot| %>
+              <tr>
+                <td><%= slot.slot_number %></td>
+                <td><%= slot.fantasy_team.name %></td>
+                <% if @draft.draft_type_auction? %>
+                  <td>$<%= @draft.remaining_budget_for(slot.fantasy_team) %></td>
+                <% end %>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      </div>
+    <% end %>
+
+    <% if @draft.status_active? %>
+      <hr>
+      <% if @draft.pick_based_draft? %>
+        <h3>On The Clock</h3>
+        <p class="meta">
+          <strong><%= @draft_on_clock_team&.name || "Unavailable" %></strong>
+          <% if @draft_on_clock_team.present? %>
+            is selecting for round <strong><%= @draft.current_round_number %></strong>.
+          <% end %>
+        </p>
+
+        <% if @draft_team_options.present? && @draft_available_players.present? %>
+          <%= form_with url: make_pick_league_draft_path(@league), method: :post, scope: :draft_pick, class: "stack-form form-grid form-shell mt-3" do |form| %>
+            <label class="field-label">
+              Team
+              <%= form.select :fantasy_team_id, @draft_team_options %>
+              <span class="field-hint">Commissioners can submit for any team. Managers can submit for their own team only.</span>
+            </label>
+            <label class="field-label">
+              Player
+              <%= form.select :player_id, @draft_available_players.map { |player| ["#{player.full_name} (#{player.position} - #{player.nfl_team})", player.id] } %>
+            </label>
+            <div class="form-actions">
+              <%= form.submit "Submit Pick", class: "button primary", data: { draft_countdown_target: "submit" } %>
+            </div>
+          <% end %>
+        <% else %>
+          <p class="meta mt-2">No eligible teams or players are available for a pick right now.</p>
+        <% end %>
+
+        <hr>
+        <h3>Auto-Pick Queue</h3>
+        <p class="meta">When the clock expires, queued players are tried in priority order before fallback rankings. Drag rows to reorder instantly.</p>
+        <p class="meta mt-1 sm:hidden">Tip: press and drag the ≡ handle to reorder queue priority.</p>
+
+        <div
+          data-controller="draft-queue"
+          data-draft-queue-reorder-url-value="<%= reorder_queued_player_league_draft_path(@league) %>"
+        >
+          <% if @draft_team_options.present? && @draft_available_players.present? %>
+            <%= form_with url: queue_player_league_draft_path(@league), method: :post, scope: :auto_pick_queue_entry, class: "stack-form form-grid form-shell mt-3" do |form| %>
+              <label class="field-label">
+                Team
+                <%= form.select :fantasy_team_id, @draft_team_options %>
+              </label>
+              <label class="field-label">
+                Player
+                <%= form.select :player_id, @draft_available_players.map { |player| ["#{player.full_name} (#{player.position} - #{player.nfl_team})", player.id] } %>
+                <span class="field-hint">Top priority is picked first when the clock expires.</span>
+              </label>
+              <div class="form-actions">
+                <%= form.submit "Add to Queue", class: "button secondary" %>
+              </div>
+            <% end %>
+          <% end %>
+
+          <% if @auto_pick_queue_entries_by_team_id.present? %>
+            <% @draft_slots.each do |slot| %>
+              <% queue_entries = @auto_pick_queue_entries_by_team_id.fetch(slot.fantasy_team_id, []) %>
+              <% next if queue_entries.blank? %>
+
+              <h3 class="mt-4"><%= slot.fantasy_team.name %> Queue</h3>
+              <div class="table-wrap mt-2">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Drag</th>
+                      <th>Priority</th>
+                      <th>Player</th>
+                      <th>Position</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody data-team-id="<%= slot.fantasy_team_id %>" data-action="dragover->draft-queue#dragoverBody drop->draft-queue#dropBody">
+                    <% queue_entries.each_with_index do |queue_entry, index| %>
+                      <tr
+                        class="queue-row"
+                        draggable="true"
+                        data-entry-id="<%= queue_entry.id %>"
+                        data-team-id="<%= slot.fantasy_team_id %>"
+                        data-action="dragstart->draft-queue#dragstart dragend->draft-queue#dragend dragover->draft-queue#dragover drop->draft-queue#drop"
+                      >
+                        <td class="queue-drag-cell">
+                          <button
+                            type="button"
+                            class="queue-handle"
+                            aria-label="Drag to reorder"
+                            title="Drag to reorder"
+                            data-action="touchstart->draft-queue#touchstart"
+                          >
+                            ≡
+                          </button>
+                        </td>
+                        <td><%= queue_entry.queue_position %></td>
+                        <td><%= queue_entry.player.full_name %></td>
+                        <td><%= queue_entry.player.position %></td>
+                        <td>
+                          <div class="inline-flex gap-2">
+                            <%= form_with url: reorder_queued_player_league_draft_path(@league), method: :post, scope: :auto_pick_queue_entry do |form| %>
+                              <%= form.hidden_field :id, value: queue_entry.id %>
+                              <%= form.hidden_field :direction, value: "up" %>
+                              <%= form.submit "Up", class: "button secondary", disabled: index.zero? %>
+                            <% end %>
+                            <%= form_with url: reorder_queued_player_league_draft_path(@league), method: :post, scope: :auto_pick_queue_entry do |form| %>
+                              <%= form.hidden_field :id, value: queue_entry.id %>
+                              <%= form.hidden_field :direction, value: "down" %>
+                              <%= form.submit "Down", class: "button secondary", disabled: index == queue_entries.size - 1 %>
+                            <% end %>
+                            <%= form_with url: remove_queued_player_league_draft_path(@league), method: :post, scope: :auto_pick_queue_entry do |form| %>
+                              <%= form.hidden_field :id, value: queue_entry.id %>
+                              <%= form.submit "Remove", class: "button secondary" %>
+                            <% end %>
+                          </div>
+                        </td>
+                      </tr>
+                    <% end %>
+                  </tbody>
+                </table>
+              </div>
+            <% end %>
+          <% else %>
+            <p class="meta mt-3">No queued players yet.</p>
+          <% end %>
+        </div>
+      <% elsif @draft.draft_type_auction? %>
+        <h3>Auction Board</h3>
+        <% if @open_nomination.present? %>
+          <% highest_bid = @open_nomination.highest_bid %>
+          <p class="meta">
+            Nominated player: <strong><%= @open_nomination.player.full_name %></strong>
+            by <strong><%= @open_nomination.nominated_by_team.name %></strong>.
+          </p>
+          <p class="meta">
+            Current high bid:
+            <strong>
+              <% if highest_bid.present? %>
+                $<%= highest_bid.bid_amount %> by <%= highest_bid.fantasy_team.name %>
+              <% else %>
+                No bids yet
+              <% end %>
+            </strong>
+          </p>
+
+          <% if @draft_team_options.present? %>
+            <%= form_with url: place_bid_league_draft_path(@league), method: :post, scope: :auction_bid, class: "stack-form form-grid form-shell mt-3" do |form| %>
+              <%= form.hidden_field :nomination_id, value: @open_nomination.id %>
+              <label class="field-label">
+                Team
+                <%= form.select :fantasy_team_id, @draft_team_options %>
+              </label>
+              <label class="field-label">
+                Bid amount
+                <%= form.number_field :bid_amount, min: 1, step: 1, required: true %>
+                <span class="field-hint">Enter total bid amount, not an increment.</span>
+              </label>
+              <div class="form-actions">
+                <%= form.submit "Place Bid", class: "button primary", data: { draft_countdown_target: "submit" } %>
+              </div>
+            <% end %>
+          <% end %>
+
+          <% if @can_manage_league %>
+            <%= form_with url: close_nomination_league_draft_path(@league), method: :post, scope: :auction_nomination, class: "stack-form form-shell mt-3" do |form| %>
+              <%= form.hidden_field :nomination_id, value: @open_nomination.id %>
+              <div class="form-actions">
+                <%= form.submit "Close Nomination", class: "button secondary", data: { draft_countdown_target: "submit" } %>
+              </div>
+            <% end %>
+          <% end %>
+        <% else %>
+          <p class="meta">
+            Next nominating team:
+            <strong><%= @next_nominating_team&.name || "Unavailable" %></strong>
+          </p>
+          <% if @draft_team_options.present? && @draft_available_players.present? %>
+            <%= form_with url: start_nomination_league_draft_path(@league), method: :post, scope: :auction_nomination, class: "stack-form form-grid form-shell mt-3" do |form| %>
+              <label class="field-label">
+                Team
+                <%= form.select :fantasy_team_id, @draft_team_options %>
+              </label>
+              <label class="field-label">
+                Player
+                <%= form.select :player_id, @draft_available_players.map { |player| ["#{player.full_name} (#{player.position} - #{player.nfl_team})", player.id] } %>
+              </label>
+              <div class="form-actions">
+                <%= form.submit "Start Nomination", class: "button primary", data: { draft_countdown_target: "submit" } %>
+              </div>
+            <% end %>
+          <% end %>
+        <% end %>
+      <% end %>
+    <% elsif @can_manage_league %>
+      <div class="mt-3">
+        <%= button_to "Start New Draft", start_league_draft_path(@league), method: :post, class: "button secondary" %>
+      </div>
+    <% end %>
+
+    <% if @recent_draft_picks.present? %>
+      <hr>
+      <h3>Recent Picks</h3>
+      <div class="table-wrap mt-2">
+        <table>
+          <thead>
+            <tr>
+              <th>Pick</th>
+              <th>Round</th>
+              <th>Team</th>
+              <th>Player</th>
+              <th>Mode</th>
+              <th>Bid</th>
+              <th>Made By</th>
+            </tr>
+          </thead>
+          <tbody>
+            <% @recent_draft_picks.each do |pick| %>
+              <tr>
+                <td><%= pick.pick_number %></td>
+                <td><%= pick.round_number %></td>
+                <td><%= pick.fantasy_team.name %></td>
+                <td><%= pick.player.full_name %></td>
+                <td><%= pick.acquisition_mode.humanize %></td>
+                <td><%= pick.bid_amount.present? ? "$#{pick.bid_amount}" : "-" %></td>
+                <td><%= pick.made_by.name.presence || pick.made_by.email %></td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      </div>
+    <% end %>
+  <% end %>
+</section>
+
+<section class="card">
+  <p class="section-kicker">Scoring Engine</p>
+  <h2>Scoring Rules</h2>
+  <div class="stats-grid mt-3">
+    <article class="stat-tile">
+      <p class="stat-label">Pass Yards / Point</p>
+      <p class="stat-value"><%= @league.passing_yards_per_point %></p>
+    </article>
+    <article class="stat-tile">
+      <p class="stat-label">Pass TD</p>
+      <p class="stat-value"><%= @league.passing_td_points %></p>
+    </article>
+    <article class="stat-tile">
+      <p class="stat-label">Interception</p>
+      <p class="stat-value"><%= @league.interception_points %></p>
+    </article>
+    <article class="stat-tile">
+      <p class="stat-label">Rush Yards / Point</p>
+      <p class="stat-value"><%= @league.rushing_yards_per_point %></p>
+    </article>
+    <article class="stat-tile">
+      <p class="stat-label">Rush TD</p>
+      <p class="stat-value"><%= @league.rushing_td_points %></p>
+    </article>
+    <article class="stat-tile">
+      <p class="stat-label">Reception</p>
+      <p class="stat-value"><%= @league.reception_points %></p>
+    </article>
+    <article class="stat-tile">
+      <p class="stat-label">Receiving Yards / Point</p>
+      <p class="stat-value"><%= @league.receiving_yards_per_point %></p>
+    </article>
+    <article class="stat-tile">
+      <p class="stat-label">Receiving TD</p>
+      <p class="stat-value"><%= @league.receiving_td_points %></p>
+    </article>
+    <article class="stat-tile">
+      <p class="stat-label">Fumble Lost</p>
+      <p class="stat-value"><%= @league.fumble_lost_points %></p>
+    </article>
+  </div>
+
+  <% if @can_manage_league %>
+    <hr>
+    <h3>Update Scoring Rules</h3>
+    <p class="form-description">Adjust your scoring formula. Changes apply to future scoring actions.</p>
+    <%= form_with model: @league, url: update_scoring_settings_league_path(@league), method: :patch, class: "stack-form form-grid form-shell" do |form| %>
+      <label class="field-label">
+        Passing yards per point
+        <%= form.number_field :passing_yards_per_point, step: 0.001, min: 0.001, required: true %>
+      </label>
+      <label class="field-label">
+        Passing TD points
+        <%= form.number_field :passing_td_points, step: 0.01, required: true %>
+      </label>
+      <label class="field-label">
+        Interception points
+        <%= form.number_field :interception_points, step: 0.01, required: true %>
+      </label>
+      <label class="field-label">
+        Rushing yards per point
+        <%= form.number_field :rushing_yards_per_point, step: 0.001, min: 0.001, required: true %>
+      </label>
+      <label class="field-label">
+        Rushing TD points
+        <%= form.number_field :rushing_td_points, step: 0.01, required: true %>
+      </label>
+      <label class="field-label">
+        Reception points
+        <%= form.number_field :reception_points, step: 0.01, required: true %>
+      </label>
+      <label class="field-label">
+        Receiving yards per point
+        <%= form.number_field :receiving_yards_per_point, step: 0.001, min: 0.001, required: true %>
+      </label>
+      <label class="field-label">
+        Receiving TD points
+        <%= form.number_field :receiving_td_points, step: 0.01, required: true %>
+      </label>
+      <label class="field-label">
+        Fumble lost points
+        <%= form.number_field :fumble_lost_points, step: 0.01, required: true %>
+      </label>
+      <div class="form-actions">
+        <%= form.submit "Save Scoring Rules", class: "button secondary" %>
+      </div>
+    <% end %>
+  <% end %>
+</section>
+
+<section class="card">
+  <p class="section-kicker">Data Pipeline</p>
+  <h2>NFL Data Sync</h2>
+  <p class="meta">Import game and player stat data for a specific week. Commissioners only.</p>
+  <%= turbo_stream_from [ @league, :nfl_import_runs ] %>
+
+  <% if @can_manage_league %>
+    <p class="form-description">Use the same season/week labels as your imported NFL file or API data.</p>
+    <%= form_with url: sync_nfl_week_league_path(@league), method: :post, scope: :nfl_sync, class: "stack-form form-grid form-shell" do |form| %>
+      <label class="field-label">
+        Season year
+        <%= form.number_field :season_year, value: @default_sync_season_year, min: 2000, max: 2100, required: true %>
+      </label>
+
+      <label class="field-label">
+        Week label
+        <%= form.text_field :week_label, value: @default_sync_week_label, required: true, placeholder: "Week 1" %>
+      </label>
+
+      <label class="field-label">
+        Save auto-score into period label
+        <%= form.text_field :period_label, value: @default_sync_period_label, required: true %>
+      </label>
+
+      <label class="field-label">
+        Provider
+        <%= form.select :provider_key, options_for_select([["File (local JSON)", "file"], ["HTTP JSON endpoint", "http_json"]], @default_sync_provider_key) %>
+      </label>
+
+      <label class="field-label">
+        <span class="toggle-row">
+          <%= form.check_box :auto_score, checked: @default_sync_auto_score %>
+          Auto-calculate period scores after sync
+        </span>
+      </label>
+
+      <div class="form-actions">
+        <%= form.submit "Sync NFL Week", class: "button primary" %>
+      </div>
+    <% end %>
+    <p class="meta mt-2">
+      File provider path template: <code><%= ENV.fetch("NFL_FILE_PATH_TEMPLATE", "tmp/nfl/%{season_year}_%{week_slug}.json") %></code>.
+    </p>
+  <% else %>
+    <p class="meta">Only commissioners can run NFL data sync.</p>
+  <% end %>
+
+  <%= render "nfl_import_runs", league: @league, recent_import_runs: @recent_import_runs %>
+</section>
+
+<section class="card">
+  <p class="section-kicker">Automation</p>
+  <h2>Period Automation</h2>
+  <p class="meta">Schedule weekly automatic finalization for the current period.</p>
+  <p class="meta">Flow: optional auto-score -> score lock snapshot -> <%= guillotine_mode ? "elimination" : "period advance" %>.</p>
+
+  <% if @can_manage_league %>
+    <p class="form-description">Set one weekly run window in your preferred time zone.</p>
+    <%= form_with model: @league, url: update_period_automation_league_path(@league), method: :patch, class: "stack-form form-grid form-shell" do |form| %>
+      <label class="field-label">
+        <span class="toggle-row">
+          <%= form.check_box :auto_finalize_period %>
+          Enable automatic period finalization
+        </span>
+      </label>
+
+      <label class="field-label">
+        <span class="toggle-row">
+          <%= form.check_box :period_auto_finalize_with_auto_score %>
+          Auto-calculate scores from imported NFL stats before locking
+        </span>
+      </label>
+
+      <label class="field-label">
+        <span class="toggle-row">
+          <%= form.check_box :period_auto_finalize_with_nfl_sync %>
+          Sync NFL game and player stats before auto-scoring
+        </span>
+      </label>
+
+      <label class="field-label">
+        Sync provider
+        <%= form.select :period_auto_finalize_sync_provider_key, options_for_select([["File (local JSON)", "file"], ["HTTP JSON endpoint", "http_json"]], @league.period_auto_finalize_sync_provider_key) %>
+      </label>
+
+      <label class="field-label">
+        Day
+        <%= form.select :period_auto_finalize_day_of_week, Date::DAYNAMES.each_with_index.map { |day, index| [day, index] } %>
+      </label>
+
+      <label class="field-label">
+        Hour (24h)
+        <%= form.number_field :period_auto_finalize_hour, min: League::PERIOD_AUTO_FINALIZE_HOUR_RANGE.begin, max: League::PERIOD_AUTO_FINALIZE_HOUR_RANGE.end, step: 1 %>
+      </label>
+
+      <label class="field-label">
+        Minute
+        <%= form.number_field :period_auto_finalize_minute, min: League::PERIOD_AUTO_FINALIZE_MINUTE_RANGE.begin, max: League::PERIOD_AUTO_FINALIZE_MINUTE_RANGE.end, step: 1 %>
+      </label>
+
+      <label class="field-label">
+        Time zone
+        <%= form.select :period_auto_finalize_time_zone, @league.waiver_auto_process_time_zone_options %>
+      </label>
+
+      <div class="form-actions">
+        <%= form.submit "Save Period Automation", class: "button secondary" %>
+      </div>
+    <% end %>
+  <% else %>
+    <p class="meta">Only commissioners can edit period automation settings.</p>
+  <% end %>
+
+  <p class="meta mt-2">
+    Schedule:
+    <%= @league.period_auto_finalize_schedule_label %>
+  </p>
+  <p class="meta">
+    Last auto-finalize run:
+    <%= @league.format_in_period_auto_finalize_time_zone(@league.period_last_auto_finalized_at) %>
+  </p>
+  <p class="meta">
+    Next auto-finalize run:
+    <% if @league.auto_finalize_period? %>
+      <%= @league.format_in_period_auto_finalize_time_zone(@next_period_auto_finalize_at) %>
+    <% else %>
+      Disabled
+    <% end %>
+  </p>
+  <% if @league.period_last_auto_finalize_message.present? %>
+    <p class="meta">
+      Last auto-finalize result:
+      <% if @league.period_last_auto_finalize_success == false %>
+        <span class="pill failed">Failed</span>
+      <% elsif @league.period_last_auto_finalize_success == true %>
+        <span class="pill success">Success</span>
+      <% end %>
+      <%= @league.period_last_auto_finalize_message %>
+    </p>
+  <% end %>
+</section>
+
+<section class="split-grid">
+  <article class="card">
+    <p class="section-kicker">League Management</p>
+    <h2>Teams</h2>
+    <% if @can_manage_league %>
+      <p class="form-description">Create teams first, then send invite links so managers can join.</p>
+      <%= form_with model: [@league, @new_team], class: "stack-form form-grid form-shell" do |form| %>
+        <label class="field-label">
+          Team name
+          <%= form.text_field :name, required: true %>
+        </label>
+
+        <label class="field-label">
+          Manager
+          <%= form.text_field :manager_name, required: true %>
+        </label>
+
+        <label class="field-label">
+          Owner account
+          <%= form.select :user_id, @team_owner_options, include_blank: "Assign later" %>
+        </label>
+
+        <div class="form-actions">
+          <%= form.submit "Add Team", class: "button primary" %>
+        </div>
+      <% end %>
+    <% else %>
+      <p class="meta">You are a league member with read-only access.</p>
+    <% end %>
+
+    <hr>
+    <% if @teams.any? %>
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Team</th>
+            <th>Manager</th>
+            <th>Owner</th>
+            <th>Waiver Priority</th>
+            <th>FAAB</th>
+            <th>Lineup</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% @teams.each do |team| %>
+            <tr>
+              <td><%= team.name %></td>
+              <td><%= team.manager_name %></td>
+              <td><%= team.user&.name.presence || team.user&.email || "Unassigned" %></td>
+              <td><%= team.waiver_priority_position %></td>
+              <td><%= team.faab_balance %></td>
+              <td><%= team.lineup_complete? ? "Complete" : "Incomplete" %></td>
+              <td>
+                <% if team.eliminated? %>
+                  <span class="pill eliminated">Eliminated</span>
+                <% else %>
+                  <span class="pill active">Active</span>
+                <% end %>
+              </td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    <% else %>
+      <p class="meta">No teams yet.</p>
+    <% end %>
+
+    <% if @can_manage_league %>
+      <hr>
+      <h3>Invite Members</h3>
+      <p class="form-description">Each invite generates a unique acceptance link.</p>
+      <%= form_with model: [@league, @new_invite], class: "stack-form form-shell" do |form| %>
+        <label class="field-label">
+          Email
+          <%= form.email_field :email, required: true, placeholder: "manager@example.com" %>
+        </label>
+        <div class="form-actions">
+          <%= form.submit "Send Invite Link", class: "button primary" %>
+        </div>
+      <% end %>
+
+      <% if @pending_invites.any? %>
+        <table class="table mt-3">
+          <thead>
+            <tr>
+              <th>Email</th>
+              <th>Expires</th>
+              <th>Link</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            <% @pending_invites.each do |invite| %>
+              <tr>
+                <td><%= invite.email %></td>
+                <td><%= invite.expires_at.strftime("%b %-d, %Y %l:%M %p") %></td>
+                <td><%= link_to "Open", league_invite_path(invite), class: "button secondary" %></td>
+                <td><%= button_to "Revoke", league_league_invite_path(@league, invite), method: :delete, class: "button secondary" %></td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      <% else %>
+        <p class="meta">No pending invites.</p>
+      <% end %>
+    <% end %>
+  </article>
+
+  <article class="card">
+    <p class="section-kicker">Scoring Ops</p>
+    <h2>Scores for <%= @league.current_period_label %></h2>
+    <% current_period_locked = @current_period_score_snapshot.present? %>
+
+    <p class="meta">
+      Period lock status:
+      <% if current_period_locked %>
+        <span class="pill eliminated">Locked</span>
+      <% else %>
+        <span class="pill active">Open</span>
+      <% end %>
+    </p>
+
+    <% if current_period_locked %>
+      <p class="meta">
+        Locked at <%= @current_period_score_snapshot.locked_at.strftime("%b %-d, %Y %l:%M %p") %>
+        by <%= @current_period_score_snapshot.locked_by.name.presence || @current_period_score_snapshot.locked_by.email %>.
+      </p>
+      <p class="meta">
+        Snapshot source: <%= @current_period_score_snapshot.source.humanize %>
+        | Season: <%= @current_period_score_snapshot.season_year %>
+        | Week label: <%= @current_period_score_snapshot.week_label %>
+      </p>
+      <p class="meta">Scoring rules are frozen for this period from the snapshot above.</p>
+    <% elsif @can_manage_league %>
+      <%= form_with url: lock_period_scores_league_path(@league), method: :post, scope: :period_snapshot, class: "stack-form form-grid form-shell mt-3" do |form| %>
+        <h3>Finalize and lock this period</h3>
+        <p class="form-description">Locking freezes score edits for this period and stores a scoring snapshot.</p>
+        <label class="field-label">
+          Period label
+          <%= form.text_field :period_label, value: @league.current_period_label, required: true %>
+        </label>
+        <label class="field-label">
+          Season year
+          <%= form.number_field :season_year, value: @default_auto_score_season_year, min: 2000, max: 2100, required: true %>
+        </label>
+        <label class="field-label">
+          Week label
+          <%= form.text_field :week_label, value: @default_auto_score_week_label, required: true %>
+        </label>
+        <div class="form-actions">
+          <%= form.submit "Lock Period Scores", class: "button secondary", data: { turbo_confirm: "Lock this period and prevent further score edits?" } %>
+        </div>
+      <% end %>
+    <% end %>
+
+    <% if @active_teams.any? %>
+      <% if @can_manage_league %>
+        <% unless current_period_locked %>
+          <%= form_with url: auto_calculate_league_period_scores_path(@league), method: :post, scope: :auto_score, class: "stack-form form-grid form-shell" do |form| %>
+            <h3>Auto-calculate from imported NFL stats</h3>
+            <p class="form-description">This recalculates all active team scores for the selected period label.</p>
+            <label class="field-label">
+              Season year
+              <%= form.number_field :season_year, value: @default_auto_score_season_year, min: 2000, max: 2100, required: true %>
+            </label>
+            <label class="field-label">
+              Imported week label
+              <%= form.text_field :week_label, value: @default_auto_score_week_label, required: true, placeholder: "Week 1" %>
+            </label>
+            <label class="field-label">
+              Save into period label
+              <%= form.text_field :period_label, value: @league.current_period_label, required: true %>
+            </label>
+            <div class="form-actions">
+              <%= form.submit "Auto-Calculate Scores", class: "button secondary", data: { turbo_confirm: "Overwrite saved scores for this period with imported stats?" } %>
+            </div>
+          <% end %>
+
+          <hr>
+          <%= form_with url: league_period_scores_path(@league), method: :post, class: "stack-form form-shell" do %>
+            <%= hidden_field_tag :period_label, @league.current_period_label %>
+            <p class="form-description">Manual score entry is useful for corrections. Values accept decimals.</p>
+
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>Team</th>
+                  <th>Points</th>
+                  <th>Bench points (tie-break)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <% @active_teams.each do |team| %>
+                  <% score = @period_scores[team.id] %>
+                  <tr>
+                    <td><%= team.name %></td>
+                    <td>
+                      <%= number_field_tag "scores[#{team.id}][points]", score&.points, step: 0.01, min: 0, required: true %>
+                    </td>
+                    <td>
+                      <%= number_field_tag "scores[#{team.id}][bench_points]", score&.bench_points, step: 0.01, min: 0, required: true %>
+                    </td>
+                  </tr>
+                <% end %>
+              </tbody>
+            </table>
+
+            <div class="form-actions">
+              <%= submit_tag "Save Scores", class: "button primary" %>
+            </div>
+          <% end %>
+        <% else %>
+          <p class="meta mt-3">Score entry is disabled because this period has already been locked.</p>
+        <% end %>
+
+        <div class="mt-4">
+          <%= button_to period_action_label, advance_period_league_path(@league), method: :post, class: "button danger", data: { turbo_confirm: period_action_confirm } %>
+        </div>
+      <% else %>
+        <p class="meta">Only commissioners can submit scores and advance the period.</p>
+      <% end %>
+    <% else %>
+      <p class="meta">No active teams left. The league winner is set.</p>
+    <% end %>
+  </article>
+</section>
+
+<section class="split-grid">
+  <article class="card">
+    <p class="section-kicker">Roster Builder</p>
+    <h2>Player Pool</h2>
+    <% if @can_manage_league %>
+      <% if @available_players.any? && @active_teams.any? %>
+        <%= form_with model: [@league, @new_roster_spot], class: "stack-form form-grid form-shell" do |form| %>
+          <label class="field-label">
+            Add to team
+            <%= form.select :fantasy_team_id, @active_teams.map { |team| [team.name, team.id] }, required: true %>
+          </label>
+
+          <label class="field-label">
+            Available player
+            <%= form.select :player_id, @available_players.map { |player| ["#{player.full_name} (#{player.position} - #{player.nfl_team})", player.id] }, required: true %>
+          </label>
+
+          <label class="field-label">
+            Lineup slot
+            <%= form.select :slot, RosterSpot.slot_options, include_blank: "Auto assign best open slot" %>
+          </label>
+
+          <div class="form-actions">
+            <%= form.submit "Add Player", class: "button primary" %>
+          </div>
+        <% end %>
+      <% elsif @active_teams.none? %>
+        <p class="meta">No active teams available to assign players.</p>
+      <% else %>
+        <p class="meta">No available players in this league pool.</p>
+      <% end %>
+    <% else %>
+      <p class="meta">Only commissioners can manage rosters.</p>
+    <% end %>
+
+    <% if @available_players.any? %>
+      <hr>
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Player</th>
+            <th>Position</th>
+            <th>NFL Team</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% @available_players.each do |player| %>
+            <tr>
+              <td><%= player.full_name %></td>
+              <td><%= player.position %></td>
+              <td><%= player.nfl_team %></td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    <% end %>
+  </article>
+
+  <article class="card">
+    <p class="section-kicker">Lineup Boards</p>
+    <h2>Team Rosters</h2>
+    <% if @teams.any? %>
+      <% @teams.each do |team| %>
+        <% team_spots = Array(@roster_spots_by_team[team.id]).sort_by { |spot| [RosterSpot.slots[spot.slot], spot.player.position, spot.player.full_name] } %>
+        <h3 class="mt-4"><%= team.name %></h3>
+        <% if team_spots.any? %>
+          <table class="table mt-2">
+            <thead>
+              <tr>
+                <th>Slot</th>
+                <th>Player</th>
+                <th>Position</th>
+                <th>NFL Team</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              <% team_spots.each do |spot| %>
+                <tr>
+                  <td><%= spot.slot.upcase %></td>
+                  <td><%= spot.player.full_name %></td>
+                  <td><%= spot.player.position %></td>
+                  <td><%= spot.player.nfl_team %></td>
+                  <td>
+                    <% if policy(spot).update? %>
+                      <%= form_with model: [@league, spot], method: :patch, class: "inline-flex gap-2 mr-2" do |form| %>
+                        <%= form.select :slot, RosterSpot.slot_options, selected: spot.slot %>
+                        <%= form.submit "Move", class: "button secondary" %>
+                      <% end %>
+                    <% end %>
+                    <% if @can_manage_league %>
+                      <%= button_to "Drop", league_roster_spot_path(@league, spot), method: :delete, class: "button secondary" %>
+                    <% end %>
+                  </td>
+                </tr>
+              <% end %>
+            </tbody>
+          </table>
+        <% else %>
+          <p class="meta">No players rostered.</p>
+        <% end %>
+      <% end %>
+    <% else %>
+      <p class="meta">No teams yet.</p>
+    <% end %>
+  </article>
+</section>
+
+<section class="card">
+  <p class="section-kicker">Waiver Wire</p>
+  <h2>Waiver Claims</h2>
+  <% if @available_players.any? && @claimable_teams.any? %>
+    <%= form_with model: [@league, @new_waiver_claim], class: "stack-form form-grid form-shell" do |form| %>
+      <label class="field-label">
+        Team
+        <%= form.select :fantasy_team_id, @claimable_teams.map { |team| [team.name, team.id] }, required: true %>
+      </label>
+
+      <label class="field-label">
+        Player
+        <%= form.select :player_id, @available_players.map { |player| ["#{player.full_name} (#{player.position} - #{player.nfl_team})", player.id] }, required: true %>
+      </label>
+
+      <% if @league.waiver_claim_mode_faab? %>
+        <label class="field-label">
+          FAAB bid
+          <%= form.number_field :bid_amount, min: 0, step: 1, required: true %>
+        </label>
+      <% else %>
+        <p class="meta">Priority mode is enabled. Team waiver priority is used automatically.</p>
+      <% end %>
+
+      <div class="form-actions">
+        <%= form.submit "Submit Claim", class: "button primary" %>
+      </div>
+    <% end %>
+  <% elsif @available_players.none? %>
+    <p class="meta">No claimable players are currently available.</p>
+  <% elsif @active_teams.none? %>
+    <p class="meta">No active teams are available for waiver claims.</p>
+  <% elsif @can_manage_league %>
+    <p class="meta">No active teams are available for claim submission.</p>
+  <% else %>
+    <p class="meta">You do not currently own an active team in this league.</p>
+  <% end %>
+
+  <% if @can_manage_league %>
+    <hr>
+    <h3>Waiver Automation</h3>
+    <p class="form-description">Set one weekly processing window. Pending claims process automatically at this time.</p>
+    <%= form_with model: @league, url: update_waiver_automation_league_path(@league), method: :patch, class: "stack-form form-grid form-shell" do |form| %>
+      <label class="field-label">
+        <span class="toggle-row">
+          <%= form.check_box :auto_process_waivers %>
+          Auto-process waivers on a schedule
+        </span>
+      </label>
+
+      <label class="field-label">
+        Day
+        <%= form.select :waiver_auto_process_day_of_week, Date::DAYNAMES.each_with_index.map { |day, index| [day, index] } %>
+      </label>
+
+      <label class="field-label">
+        Hour (24h)
+        <%= form.number_field :waiver_auto_process_hour, min: League::WAIVER_AUTO_PROCESS_HOUR_RANGE.begin, max: League::WAIVER_AUTO_PROCESS_HOUR_RANGE.end, step: 1 %>
+      </label>
+
+      <label class="field-label">
+        Minute
+        <%= form.number_field :waiver_auto_process_minute, min: League::WAIVER_AUTO_PROCESS_MINUTE_RANGE.begin, max: League::WAIVER_AUTO_PROCESS_MINUTE_RANGE.end, step: 1 %>
+      </label>
+
+      <label class="field-label">
+        Time zone
+        <%= form.select :waiver_auto_process_time_zone, @league.waiver_auto_process_time_zone_options %>
+      </label>
+
+      <div class="form-actions">
+        <%= form.submit "Save Waiver Automation", class: "button secondary" %>
+      </div>
+    <% end %>
+
+    <div class="mt-4">
+      <%= button_to "Process Ready Claims", process_pending_league_waiver_claims_path(@league), method: :post, class: "button secondary", data: { turbo_confirm: "Process all claims whose windows have closed?" } %>
+    </div>
+  <% end %>
+
+  <p class="meta mt-2">
+    Schedule:
+    <%= @league.waiver_auto_process_schedule_label %>
+  </p>
+  <p class="meta">
+    Last auto-run:
+    <%= @league.format_in_waiver_auto_process_time_zone(@league.waiver_last_auto_processed_at) %>
+  </p>
+  <p class="meta">
+    Next auto-run:
+    <% if @league.auto_process_waivers? %>
+      <%= @league.format_in_waiver_auto_process_time_zone(@next_waiver_auto_process_at) %>
+    <% else %>
+      Disabled
+    <% end %>
+  </p>
+  <% if @league.waiver_last_auto_process_message.present? %>
+    <p class="meta">
+      Last auto-run result:
+      <% if @league.waiver_last_auto_process_success == false %>
+        <span class="pill failed">Failed</span>
+      <% elsif @league.waiver_last_auto_process_success == true %>
+        <span class="pill success">Success</span>
+      <% end %>
+      <%= @league.waiver_last_auto_process_message %>
+    </p>
+  <% end %>
+
+  <% if @pending_waiver_claims.any? %>
+    <hr>
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Team</th>
+          <th>Player</th>
+          <th><%= @league.waiver_claim_mode_faab? ? "Bid" : "Team Priority" %></th>
+          <th>Submitted By</th>
+          <th>Closes</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        <% @pending_waiver_claims.each do |claim| %>
+          <tr>
+            <td><%= claim.fantasy_team.name %></td>
+            <td><%= claim.player.full_name %></td>
+            <td><%= @league.waiver_claim_mode_faab? ? claim.bid_amount : claim.fantasy_team.waiver_priority_position %></td>
+            <td><%= claim.submitted_by.name.presence || claim.submitted_by.email %></td>
+            <td><%= claim.window_closes_at.strftime("%b %-d, %Y %l:%M %p") %></td>
+            <td>
+              <% if policy(claim).destroy? %>
+                <%= button_to "Cancel", league_waiver_claim_path(@league, claim), method: :delete, class: "button secondary" %>
+              <% end %>
+            </td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  <% else %>
+    <p class="meta mt-3">No pending waiver claims.</p>
+  <% end %>
+</section>
+
+<section class="card">
+  <p class="section-kicker">Activity Feed</p>
+  <h2>Recent Player Transactions</h2>
+  <% if @recent_transactions.any? %>
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Team</th>
+          <th>Player</th>
+          <th>By</th>
+          <th>At</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% @recent_transactions.each do |transaction| %>
+          <tr>
+            <td><%= transaction.transaction_type.humanize %></td>
+            <td><%= transaction.fantasy_team.name %></td>
+            <td><%= transaction.player.full_name %></td>
+            <td><%= transaction.performed_by.name.presence || transaction.performed_by.email %></td>
+            <td><%= transaction.created_at.strftime("%b %-d, %Y %l:%M %p") %></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  <% else %>
+    <p class="meta">No roster transactions yet.</p>
+  <% end %>
+</section>
+
+<section class="card">
+  <p class="section-kicker">Results</p>
+  <% if guillotine_mode %>
+    <h2>Elimination Log</h2>
+    <% if @elimination_events.any? %>
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Period</th>
+            <th>Team</th>
+            <th>Points</th>
+            <th>Bench</th>
+            <th>Reason</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% @elimination_events.each do |event| %>
+            <tr>
+              <td><%= event.period_label %></td>
+              <td><%= event.fantasy_team.name %></td>
+              <td><%= event.points %></td>
+              <td><%= event.bench_points %></td>
+              <td><%= event.reason %></td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    <% else %>
+      <p class="meta">No eliminations yet.</p>
+    <% end %>
+  <% else %>
+    <h2>Recent Period Scores</h2>
+    <% if @recent_period_scores.any? %>
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Period</th>
+            <th>Team</th>
+            <th>Points</th>
+            <th>Bench</th>
+            <th>Updated</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% @recent_period_scores.each do |score| %>
+            <tr>
+              <td><%= score.period_label %></td>
+              <td><%= score.fantasy_team.name %></td>
+              <td><%= score.points %></td>
+              <td><%= score.bench_points %></td>
+              <td><%= score.updated_at.strftime("%b %-d, %Y %l:%M %p") %></td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    <% else %>
+      <p class="meta">No period scores yet.</p>
+    <% end %>
+  <% end %>
+</section>

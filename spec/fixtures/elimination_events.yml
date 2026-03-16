@@ -1,0 +1,17 @@
+# Read about fixtures at https://api.rubyonrails.org/classes/ActiveRecord/FixtureSet.html
+
+one:
+  league: one
+  fantasy_team: one
+  period_label: Week 1
+  points: 67.2
+  bench_points: 40.0
+  reason: Lowest scoring team in Week 1
+
+two:
+  league: two
+  fantasy_team: two
+  period_label: Wild Card
+  points: 74.5
+  bench_points: 38.25
+  reason: Lowest scoring team in Wild Card
